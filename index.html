@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Reading Log</title>
+  <script>
+    // Apply the saved theme before the page paints, to avoid a flash of the wrong colours.
+    // A ?theme=light|dark link parameter wins over the saved choice (used by the mockup page).
+    try {
+      var p = new URLSearchParams(location.search).get('theme');
+      var t = (p === 'light' || p === 'dark') ? p : localStorage.getItem('readingLog.theme');
+      if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t;
+    } catch (e) {}
+  </script>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <h1 id="appTitle">📚 Reading Log</h1>
+      <button type="button" id="nameBtn" class="btn ghost small">✏️ Add your name</button>
+      <form id="nameForm" class="name-form" hidden>
+        <label for="nameInput" class="sr-only">Your name</label>
+        <input type="text" id="nameInput" maxlength="40" placeholder="Your name" autocomplete="given-name">
+        <button type="submit" class="btn small">Save</button>
+        <button type="button" class="btn ghost small" id="nameCancel">Cancel</button>
+      </form>
+    </div>
+    <div class="topbar-actions">
+      <label for="yearSelect" class="sr-only">Year</label>
+      <select id="yearSelect" title="Year to show stats for"></select>
+      <button type="button" id="reviewBtn" class="btn">✨ Year in review</button>
+      <button type="button" id="themeBtn" class="btn ghost" title="Switch light / dark mode">🌓 Auto</button>
+      <details class="menu" id="exportMenu">
+        <summary class="btn ghost">Export ▾</summary>
+        <div class="menu-list">
+          <button type="button" data-export="csv">📊 CSV <span class="muted">— spreadsheet (books only)</span></button>
+          <button type="button" data-export="json">💾 JSON <span class="muted">— full backup (books + goals)</span></button>
+        </div>
+      </details>
+      <button type="button" id="importBtn" class="btn ghost" title="Import a CSV or JSON file">Import</button>
+      <input type="file" id="importFile" accept=".csv,.json,text/csv,application/json" hidden>
+    </div>
+  </header>
+
+  <main>
+    <!-- Yearly goal -->
+    <section class="card" id="goalCard">
+      <div class="card-head">
+        <h2>Yearly goal <span id="goalYear"></span></h2>
+        <form id="goalForm" class="inline-form">
+          <label for="goalInput">Books this year</label>
+          <input type="number" id="goalInput" min="1" max="1000" placeholder="e.g. 24">
+          <button type="submit" class="btn">Set goal</button>
+        </form>
+      </div>
+      <div class="progress" aria-label="Goal progress">
+        <div class="progress-bar" id="goalBar"></div>
+      </div>
+      <p id="goalText" class="muted"></p>
+    </section>
+
+    <!-- Stats -->
+    <section class="stats" id="stats">
+      <div class="stat"><span class="stat-label">Books read</span><span class="stat-value" id="statBooks">0</span></div>
+      <div class="stat"><span class="stat-label">Pages read</span><span class="stat-value" id="statPages">0</span></div>
+      <div class="stat"><span class="stat-label">Average length</span><span class="stat-value" id="statAvgLen">–</span></div>
+      <div class="stat"><span class="stat-label">Average rating</span><span class="stat-value" id="statAvgRating">–</span></div>
+      <div class="stat wide"><span class="stat-label">Most-read author</span><span class="stat-value small" id="statAuthor">–</span></div>
+    </section>
+
+    <!-- Currently reading -->
+    <section class="card" id="readingCard" hidden>
+      <h2>📖 Currently reading</h2>
+      <ul id="readingList" class="reading-list"></ul>
+    </section>
+
+    <div class="grid">
+      <!-- Add / edit book -->
+      <section class="card" id="formCard">
+        <h2 id="formTitle">Add a book</h2>
+
+        <div class="lookup">
+          <label for="lookupInput">Find a book <span class="muted">(fills in the details for you)</span></label>
+          <div class="lookup-row">
+            <input type="search" id="lookupInput" placeholder="Title or author…" autocomplete="off">
+            <button type="button" class="btn ghost" id="lookupBtn">Search</button>
+          </div>
+          <p id="lookupStatus" class="muted small-text" hidden></p>
+          <ul id="lookupResults" class="lookup-results"></ul>
+        </div>
+
+        <form id="bookForm" autocomplete="off" novalidate>
+          <input type="hidden" id="bookId">
+          <input type="hidden" id="coverId">
+          <div id="coverPreview" class="cover-preview" hidden></div>
+
+          <label>Status
+            <select id="status">
+              <option value="finished">✅ Finished</option>
+              <option value="reading">📖 Currently reading</option>
+              <option value="want">🔖 Want to read</option>
+            </select>
+          </label>
+          <label>Title
+            <input type="text" id="title" required maxlength="200">
+          </label>
+          <label>Author
+            <input type="text" id="author" required maxlength="120" list="authorList">
+            <datalist id="authorList"></datalist>
+          </label>
+          <div class="row">
+            <label>Pages
+              <input type="number" id="pages" min="1" max="20000">
+            </label>
+            <label>Format
+              <select id="format"></select>
+            </label>
+          </div>
+          <label>Genre
+            <select id="genre" required></select>
+          </label>
+
+          <label data-show="reading">Current page
+            <input type="number" id="currentPage" min="0" max="20000" placeholder="0">
+          </label>
+
+          <div data-show="finished">
+            <label>Date finished
+              <input type="date" id="dateFinished">
+            </label>
+            <fieldset class="rating-input">
+              <legend>Rating</legend>
+              <div id="starPicker" class="star-picker" role="radiogroup" aria-label="Rating"></div>
+            </fieldset>
+          </div>
+
+          <label>Notes
+            <textarea id="notes" rows="3" maxlength="5000" placeholder="Your thoughts on the book…"></textarea>
+          </label>
+          <label>Favourite quotes <span class="muted">(one per line)</span>
+            <textarea id="quotes" rows="3" maxlength="5000" placeholder="A line you loved…"></textarea>
+          </label>
+
+          <div class="form-actions">
+            <button type="submit" class="btn" id="saveBtn">Add book</button>
+            <button type="button" class="btn ghost" id="cancelEdit" hidden>Cancel</button>
+          </div>
+        </form>
+      </section>
+
+      <div class="stack">
+        <!-- Genre breakdown -->
+        <section class="card">
+          <h2>Genres</h2>
+          <ul id="genreChart" class="genre-chart"></ul>
+        </section>
+
+        <!-- Books per month -->
+        <section class="card">
+          <h2>Books per month <span id="monthYear" class="muted"></span></h2>
+          <div id="monthChart" class="month-chart"></div>
+        </section>
+      </div>
+    </div>
+
+    <!-- Compare years -->
+    <section class="card">
+      <div class="card-head">
+        <h2>Compare years</h2>
+        <div class="compare-pickers">
+          <label for="compareA" class="sr-only">First year</label>
+          <select id="compareA"></select>
+          <span class="muted">vs</span>
+          <label for="compareB" class="sr-only">Second year</label>
+          <select id="compareB"></select>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table id="compareTable" class="compare-table"></table>
+      </div>
+    </section>
+
+    <!-- Badges -->
+    <section class="card" id="badgesCard">
+      <h2>Badges <span id="badgeCount" class="muted"></span></h2>
+      <div id="badges" class="badges"></div>
+    </section>
+
+    <!-- Book list -->
+    <section class="card">
+      <div class="card-head">
+        <h2>My books</h2>
+        <div class="filters">
+          <input type="search" id="search" placeholder="Search title or author">
+          <select id="genreFilter" aria-label="Filter by genre"><option value="">All genres</option></select>
+          <select id="sortSelect" aria-label="Sort books">
+            <option value="finishedDesc">Newest first</option>
+            <option value="finishedAsc">Oldest first</option>
+            <option value="recent">Recently added</option>
+            <option value="title">Title A–Z</option>
+            <option value="author">Author A–Z</option>
+            <option value="ratingDesc">Highest rated</option>
+            <option value="pagesDesc">Longest first</option>
+            <option value="pagesAsc">Shortest first</option>
+          </select>
+        </div>
+      </div>
+      <div id="statusTabs" class="tabs" role="tablist"></div>
+      <ul id="bookList" class="book-list"></ul>
+      <p id="emptyList" class="muted empty">No books yet. Add your first one above!</p>
+    </section>
+  </main>
+
+  <!-- Year in review -->
+  <dialog id="reviewDialog" class="review-dialog">
+    <div id="reviewContent"></div>
+    <div class="form-actions">
+      <button type="button" class="btn" id="copyReview">Copy summary</button>
+      <button type="button" class="btn ghost" id="closeReview">Close</button>
+    </div>
+  </dialog>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
